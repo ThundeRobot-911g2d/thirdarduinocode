@@ -1,0 +1,534 @@
+
+
+1. Состав системы
+
+Компонент Модель / параметры Примечание
+Плата Arduino Uno R3 Основной контроллер
+Дисплей Nextion NX3224K024 (2.4", Enhanced K, 320×240) То же поколение и разрешение, что и 028
+Температура/влажность DHT22 (AM2302) Цифровой 1-Wire
+CO₂ MH-Z19B UART, нужен прогрев 3 мин
+Уровень воды Поплавковый датчик 2 провода, «есть/нет»
+Вентиляторы 2 шт., 12V, объединены через Molex Управляются одним реле CH1
+Лампы 3 шт., 220V Реле CH3–CH5
+Насос 220V, через розетку Реле CH6, ручной + защита сухого хода
+Реле Waveshare RPi Relay Board (B), 8 каналов Active LOW (LOW = вкл), снять Relay_JMP
+Автоматы C25 общий; 3×C10 свет; C6 насос Защита 220V
+Питание датчиков/реле 5V и GND через белую макетку Раздача питания по шинам
+Питание вентиляторов 12V блок (или временно 5V зарядка) Общая земля с Arduino обязательна
+Прошивка Nextion CH340G USB-TTL или microSD FAT32 для SD
+
+---
+
+2. Таблица подключения к Arduino Uno
+
+Пин Arduino Что подключается Примечание
+D0, D1 Не трогать USB-связь и загрузка
+D2 DHT22 DATA VCC→5V, GND→GND
+D3 Nextion TX → RX Arduino SoftwareSerial RX
+D4 Nextion RX → TX Arduino SoftwareSerial TX
+D5 MH-Z19B RX (TX Arduino) SoftwareSerial TX
+D6 MH-Z19B TX (RX Arduino) SoftwareSerial RX
+D7 Поплавок (второй провод → GND) INPUT_PULLUP
+D8 Реле CH1 — оба вентилятора Через Molex параллельно
+D9 Реле CH2 — резерв —
+D10 Реле CH3 — лампа 1 220V через COM/NO
+D11 Реле CH4 — лампа 2 220V через COM/NO
+D12 Реле CH5 — лампа 3 220V через COM/NO
+D13 Реле CH6 — насос 220V через розетку
+A0, A1 Резерв (CH7, CH8) —
+
+Питание: 5V Arduino → красная шина макетки → все модули (VCC); GND Arduino → синяя шина → все GND. При нехватке тока от USB — отдельный блок 5V 2A с общей землёй.
+
+---
+
+3. Таблица релейной платы Waveshare
+
+Контакт платы Куда подключать
+5V 5V (Arduino/макетка)
+GND GND (Arduino/макетка)
+CH1 D8 — вентиляторы
+CH2 D9 — резерв
+CH3 D10 — лампа 1
+CH4 D11 — лампа 2
+CH5 D12 — лампа 3
+CH6 D13 — насос
+CH7, CH8 A0, A1 — резерв
+Перемычка Relay_JMP Снять (для управления от Arduino)
+
+Силовые клеммы (A / C / B) каждого канала:
+
+Контакт Что это Куда
+C (COM) Общий +12V (вентиляторы) / фаза 220V (лампы, насос)
+B (NO) Нормально открытый Провод нагрузки
+A (NC) Нормально закрытый Не используется
+
+Логика: LOW → реле включается (C–B замкнуты), HIGH → выключено.
+
+---
+
+4. Подключение нагрузок
+
+Вентиляторы (CH1, 12V или временно 5V)
+
+· C (COM) → +12V блока питания
+· B (NO) → жёлтый провод (+) обоих вентиляторов
+· Чёрный провод (−) → GND блока питания
+· GND блока питания → GND Arduino (обязательно)
+
+Лампы (CH3–CH5, 220V)
+
+· C (COM) → фаза 220V после автомата C10
+· B (NO) → один провод лампы
+· Второй провод лампы → ноль 220V напрямую
+
+Насос (CH6, 220V через розетку)
+
+· C (COM) → фаза 220V после C6
+· B (NO) → фаза розетки
+· Ноль розетки → ноль 220V
+
+Цвета 220V-проводов
+
+· Коричневый — фаза (L)
+· Синий — ноль (N)
+· Жёлто-зелёный — PE (земля), не коммутируется
+
+---
+
+5. Nextion: 5 страниц (vscope = global, шрифт с кириллицей)
+
+Page0 — Главная
+
+objname Тип txt/val Touch Press
+t_temp Text --.-- —
+t_hum Text --.-- —
+t_co2 Text ---- —
+t_time Text 00:00:00 —
+j_water Progress Bar 0…100 —
+b_auto Dual-state Button АВТО printh 65 00 01 01
+t_auto_state Text АВТО —
+b_page1 Button СВЕТ page 1
+b_page2 Button ВЕНТ page 2
+b_page3 Button НАСОС page 3
+b_page4 Button НАСТРОЙКИ page 4
+
+Page1 — Свет
+
+objname Тип txt Touch Press
+b_lamp1 Dual-state Button ЛАМПА 1 printh 65 01 01 01
+b_lamp2 Dual-state Button ЛАМПА 2 printh 65 01 02 01
+b_lamp3 Dual-state Button ЛАМПА 3 printh 65 01 03 01
+t_l1_time Text 00:00 —
+t_l2_time Text 00:00 —
+t_l3_time Text 00:00 —
+b_back1 Button НАЗАД page 0
+
+Page2 — Вентиляторы
+
+objname Тип txt Touch Press
+b_fan_manual Dual-state Button ВЕНТ printh 65 02 01 01
+t_fan_state Text ВЫКЛ —
+b_back2 Button НАЗАД page 0
+
+Page3 — Насос и режим
+
+objname Тип txt Touch Press
+b_pump Dual-state Button НАСОС printh 65 03 01 01
+b_mode Dual-state Button ДЕНЬ/НОЧЬ printh 65 03 02 01
+t_pump_state Text ВЫКЛ —
+t_mode_state Text ДЕНЬ —
+b_back3 Button НАЗАД page 0
+
+Page4 — Настройки и время
+
+objname Тип txt Touch Press
+t_set_temp_on Text 30 —
+t_set_temp_off Text 28 —
+t_set_co2_on Text 1000 —
+t_set_co2_off Text 800 —
+b_temp_on_plus Button + printh 65 04 01 01
+b_temp_on_minus Button - printh 65 04 02 01
+b_temp_off_plus Button + printh 65 04 03 01
+b_temp_off_minus Button - printh 65 04 04 01
+b_co2_on_plus Button + printh 65 04 05 01
+b_co2_on_minus Button - printh 65 04 06 01
+b_co2_off_plus Button + printh 65 04 07 01
+b_co2_off_minus Button - printh 65 04 08 01
+b_save Button СОХРАНИТЬ printh 65 04 09 01
+b_time_h_plus Button +Ч printh 65 04 10 01
+b_time_h_minus Button -Ч printh 65 04 11 01
+b_time_m_plus Button +М printh 65 04 12 01
+b_time_m_minus Button -М printh 65 04 13 01
+b_back4 Button НАЗАД page 0
+
+---
+
+6. Логика работы
+
+Режим Вентиляторы Лампы Насос
+АВТО по t или CO₂ (гистерезис) по ДЕНЬ/НОЧЬ только вручную
+РУЧНОЙ кнопка Page2 кнопки Page1 кнопка Page3
+
+· Вентиляторы в АВТО: вкл при t > tempOn (30°C) или CO2 > co2On (1000 ppm); выкл при t < tempOff (28°C) и CO2 < co2Off (800 ppm).
+· Лампы в АВТО: НОЧЬ → все вкл, ДЕНЬ → все выкл.
+· Насос: всегда с кнопки; защита сухого хода (если water == 0 → выключить).
+· Поплавок: отображается на j_water (100/0), в АВТО насос не включает.
+· Настройки: Page4, хранятся в EEPROM (адреса 0, 10, 20, 30).
+· Время: millis() + ручная поправка timeOffset (адрес EEPROM 40), регулируется кнопками ±Ч/±М, сохраняется кнопкой «СОХРАНИТЬ». При выключении питания останавливается и продолжает с сохранённой поправки (не RTC).
+· Время горения ламп: счётчики в минутах/часах, выводятся на Page1.
+· Время работы системы: ЧЧ:ММ:СС, выводится на Page0.
+
+---
+
+7. Библиотеки Arduino
+
+Библиотека Автор Для чего
+DHT sensor library Adafruit DHT22
+Adafruit Unified Sensor Adafruit Зависимость DHT
+MH-Z19 Jonathan Dempsey MH-Z19B
+EEPROM встроенная Настройки и timeOffset
+SoftwareSerial встроенная Nextion и MH-Z19B
+
+---
+
+8. Схема щитка 220V
+
+Элемент Назначение
+C25 Общий ввод
+3×C10 Линии ламп (через реле CH3–CH5)
+C6 Линия насоса (через розетку и реле CH6)
+Фаза Коммутируется через COM/NO реле
+Ноль Напрямую
+PE Напрямую, не коммутируется
+
+---
+
+9. Полный финальный код Arduino (с регулировкой времени)
+
+```cpp
+#include <DHT.h>
+#include <SoftwareSerial.h>
+#include <MHZ19.h>
+#include <EEPROM.h>
+
+// --- Пины ---
+#define DHTPIN 2
+#define DHTTYPE DHT22
+#define FLOAT_PIN 7
+
+#define FAN_PIN 8
+#define LAMP1_PIN 10
+#define LAMP2_PIN 11
+#define LAMP3_PIN 12
+#define PUMP_PIN 13
+
+// --- Пороги по умолчанию ---
+float tempOn  = 30.0;
+float tempOff = 28.0;
+int   co2On   = 1000;
+int   co2Off  = 800;
+
+DHT dht(DHTPIN, DHTTYPE);
+SoftwareSerial nextion(3, 4);
+SoftwareSerial mhzSerial(6, 5);
+MHZ19 myMHZ19;
+
+// --- Состояния ---
+bool autoMode = true;
+bool nightMode = false;
+bool fanManual = false;
+bool lamp1 = false, lamp2 = false, lamp3 = false;
+bool pump = false;
+
+long timeOffset = 0; // поправка времени в секундах
+
+unsigned long lamp1Total = 0, lamp2Total = 0, lamp3Total = 0;
+unsigned long lastMillis = 0;
+unsigned long lastUpdate = 0;
+unsigned long lastSecond = 0;
+
+// --- Отправка на Nextion ---
+void sendText(const char* obj, const char* val) {
+  nextion.print(obj); nextion.print(".txt=\"");
+  nextion.print(val); nextion.print("\"");
+  nextion.write(0xFF); nextion.write(0xFF); nextion.write(0xFF);
+}
+
+void sendNum(const char* obj, float val) {
+  nextion.print(obj); nextion.print(".txt=\"");
+  nextion.print(val, 1); nextion.print("\"");
+  nextion.write(0xFF); nextion.write(0xFF); nextion.write(0xFF);
+}
+
+void sendInt(const char* obj, int val) {
+  nextion.print(obj); nextion.print(".txt=\"");
+  nextion.print(val); nextion.print("\"");
+  nextion.write(0xFF); nextion.write(0xFF); nextion.write(0xFF);
+}
+
+void sendVal(const char* obj, int val) {
+  nextion.print(obj); nextion.print(".val=");
+  nextion.print(val);
+  nextion.write(0xFF); nextion.write(0xFF); nextion.write(0xFF);
+}
+
+// --- EEPROM ---
+void loadSettings() {
+  EEPROM.get(0, tempOn);
+  EEPROM.get(10, tempOff);
+  EEPROM.get(20, co2On);
+  EEPROM.get(30, co2Off);
+  EEPROM.get(40, timeOffset);
+
+  if (isnan(tempOn) || tempOn < 15 || tempOn > 50) tempOn = 30.0;
+  if (isnan(tempOff) || tempOff < 10 || tempOff > tempOn - 1) tempOff = tempOn - 2.0;
+  if (co2On < 400 || co2On > 5000) co2On = 1000;
+  if (co2Off < 300 || co2Off > co2On - 50) co2Off = co2On - 200;
+  if (timeOffset < -43200 || timeOffset > 86400) timeOffset = 0;
+}
+
+void saveSettings() {
+  EEPROM.put(0, tempOn);
+  EEPROM.put(10, tempOff);
+  EEPROM.put(20, co2On);
+  EEPROM.put(30, co2Off);
+  EEPROM.put(40, timeOffset);
+}
+
+void sendSettings() {
+  sendNum("t_set_temp_on", tempOn);
+  sendNum("t_set_temp_off", tempOff);
+  sendInt("t_set_co2_on", co2On);
+  sendInt("t_set_co2_off", co2Off);
+}
+
+// --- Кнопки Nextion ---
+void processButton(uint8_t page, uint8_t id) {
+  if (page == 0 && id == 1) {
+    autoMode = !autoMode;
+    sendText("t_auto_state", autoMode ? "АВТО" : "РУЧНОЙ");
+  }
+
+  if (page == 1) {
+    if (id == 1) { lamp1 = !lamp1; if (!autoMode) digitalWrite(LAMP1_PIN, lamp1 ? LOW : HIGH); }
+    if (id == 2) { lamp2 = !lamp2; if (!autoMode) digitalWrite(LAMP2_PIN, lamp2 ? LOW : HIGH); }
+    if (id == 3) { lamp3 = !lamp3; if (!autoMode) digitalWrite(LAMP3_PIN, lamp3 ? LOW : HIGH); }
+  }
+
+  if (page == 2 && id == 1) {
+    fanManual = !fanManual;
+    if (!autoMode) digitalWrite(FAN_PIN, fanManual ? LOW : HIGH);
+  }
+
+  if (page == 3) {
+    if (id == 1) {
+      pump = !pump;
+      digitalWrite(PUMP_PIN, pump ? LOW : HIGH);
+    }
+    if (id == 2) {
+      nightMode = !nightMode;
+      sendText("t_mode_state", nightMode ? "НОЧЬ" : "ДЕНЬ");
+    }
+  }
+
+  if (page == 4) {
+    if (id == 1) tempOn += 1.0;
+    if (id == 2) tempOn -= 1.0;
+    if (id == 3) tempOff += 1.0;
+    if (id == 4) tempOff -= 1.0;
+    if (id == 5) co2On += 50;
+    if (id == 6) co2On -= 50;
+    if (id == 7) co2Off += 50;
+    if (id == 8) co2Off -= 50;
+
+    if (tempOn > 50) tempOn = 50;
+    if (tempOn < 15) tempOn = 15;
+    if (tempOff > tempOn - 1) tempOff = tempOn - 1;
+    if (tempOff < 10) tempOff = 10;
+
+    if (co2On > 5000) co2On = 5000;
+    if (co2On < 400) co2On = 400;
+    if (co2Off > co2On - 50) co2Off = co2On - 50;
+    if (co2Off < 300) co2Off = 300;
+
+    if (id == 9) saveSettings();
+
+    if (id == 10) timeOffset += 3600;
+    if (id == 11) timeOffset -= 3600;
+    if (id == 12) timeOffset += 60;
+    if (id == 13) timeOffset -= 60;
+
+    sendSettings();
+  }
+}
+
+void handleNextion() {
+  while (nextion.available() > 0) {
+    uint8_t cmd = nextion.read();
+    if (cmd == 0x65 && nextion.available() >= 3) {
+      uint8_t page = nextion.read();
+      uint8_t id = nextion.read();
+      uint8_t event = nextion.read();
+      if (event == 0x01) processButton(page, id);
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  nextion.begin(9600);
+  mhzSerial.begin(9600);
+
+  dht.begin();
+  myMHZ19.begin(mhzSerial);
+  myMHZ19.autoCalibration();
+
+  pinMode(FLOAT_PIN, INPUT_PULLUP);
+
+  digitalWrite(FAN_PIN, HIGH);   pinMode(FAN_PIN, OUTPUT);
+  digitalWrite(LAMP1_PIN, HIGH); pinMode(LAMP1_PIN, OUTPUT);
+  digitalWrite(LAMP2_PIN, HIGH); pinMode(LAMP2_PIN, OUTPUT);
+  digitalWrite(LAMP3_PIN, HIGH); pinMode(LAMP3_PIN, OUTPUT);
+  digitalWrite(PUMP_PIN, HIGH);  pinMode(PUMP_PIN, OUTPUT);
+
+  loadSettings();
+  sendSettings();
+  sendText("t_auto_state", autoMode ? "АВТО" : "РУЧНОЙ");
+  sendText("t_mode_state", nightMode ? "НОЧЬ" : "ДЕНЬ");
+
+  lastMillis = millis();
+  Serial.println("Система готова");
+  delay(1000);
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  int co2 = myMHZ19.getCO2();
+  int water = (digitalRead(FLOAT_PIN) == LOW) ? 100 : 0;
+
+  unsigned long now = millis();
+  unsigned long dt = now - lastMillis;
+  lastMillis = now;
+
+  if (lamp1) lamp1Total += dt;
+  if (lamp2) lamp2Total += dt;
+  if (lamp3) lamp3Total += dt;
+
+  if (autoMode) {
+    if (!isnan(t)) {
+      if (t > tempOn || co2 > co2On) {
+        digitalWrite(FAN_PIN, LOW);
+        fanManual = true;
+      } else if (t < tempOff && co2 < co2Off) {
+        digitalWrite(FAN_PIN, HIGH);
+        fanManual = false;
+      }
+    }
+
+    if (nightMode) {
+      lamp1 = lamp2 = lamp3 = true;
+      digitalWrite(LAMP1_PIN, LOW);
+      digitalWrite(LAMP2_PIN, LOW);
+      digitalWrite(LAMP3_PIN, LOW);
+    } else {
+      lamp1 = lamp2 = lamp3 = false;
+      digitalWrite(LAMP1_PIN, HIGH);
+      digitalWrite(LAMP2_PIN, HIGH);
+      digitalWrite(LAMP3_PIN, HIGH);
+    }
+  } else {
+    digitalWrite(FAN_PIN, fanManual ? LOW : HIGH);
+    digitalWrite(LAMP1_PIN, lamp1 ? LOW : HIGH);
+    digitalWrite(LAMP2_PIN, lamp2 ? LOW : HIGH);
+    digitalWrite(LAMP3_PIN, lamp3 ? LOW : HIGH);
+  }
+
+  if (pump && water == 0) {
+    pump = false;
+    digitalWrite(PUMP_PIN, HIGH);
+  }
+
+  if (now - lastUpdate >= 2000) {
+    lastUpdate = now;
+    if (!isnan(t)) sendNum("t_temp", t);
+    if (!isnan(h)) sendNum("t_hum", h);
+    sendInt("t_co2", co2);
+    sendVal("j_water", water);
+    sendText("t_auto_state", autoMode ? "АВТО" : "РУЧНОЙ");
+    sendText("t_fan_state", fanManual ? "ВКЛ" : "ВЫКЛ");
+    sendText("t_pump_state", pump ? "ВКЛ" : "ВЫКЛ");
+    sendText("t_mode_state", nightMode ? "НОЧЬ" : "ДЕНЬ");
+  }
+
+  if (now - lastSecond >= 1000) {
+    lastSecond = now;
+
+    // Время с учётом поправки
+    char buf[12];
+    long totalSec = (long)(now / 1000) + timeOffset;
+    totalSec = totalSec % 86400;
+    if (totalSec < 0) totalSec += 86400;
+    int hh = totalSec / 3600;
+    int mm = (totalSec / 60) % 60;
+    int ss = totalSec % 60;
+    sprintf(buf, "%02d:%02d:%02d", hh, mm, ss);
+    sendText("t_time", buf);
+
+    // Время горения ламп
+    char lbuf[12];
+    unsigned long l1m = lamp1Total / 60000;
+    sprintf(lbuf, "%02lu:%02lu", l1m / 60, l1m % 60);
+    sendText("t_l1_time", lbuf);
+
+    unsigned long l2m = lamp2Total / 60000;
+    sprintf(lbuf, "%02lu:%02lu", l2m / 60, l2m % 60);
+    sendText("t_l2_time", lbuf);
+
+    unsigned long l3m = lamp3Total / 60000;
+    sprintf(lbuf, "%02lu:%02lu", l3m / 60, l3m % 60);
+    sendText("t_l3_time", lbuf);
+  }
+
+  handleNextion();
+
+  Serial.print("T="); Serial.print(t);
+  Serial.print(" H="); Serial.print(h);
+  Serial.print(" CO2="); Serial.print(co2);
+  Serial.print(" Вода="); Serial.print(water);
+  Serial.print(" Авто="); Serial.print(autoMode ? "ДА" : "НЕТ");
+  Serial.print(" Вент="); Serial.print(fanManual ? "ВКЛ" : "ВЫКЛ");
+  Serial.print(" Л1="); Serial.print(lamp1 ? "ВКЛ" : "ВЫКЛ");
+  Serial.print(" Л2="); Serial.print(lamp2 ? "ВКЛ" : "ВЫКЛ");
+  Serial.print(" Л3="); Serial.print(lamp3 ? "ВКЛ" : "ВЫКЛ");
+  Serial.print(" Насос="); Serial.println(pump ? "ВКЛ" : "ВЫКЛ");
+
+  delay(200);
+}
+```
+
+---
+
+10. Чек-лист сборки и запуска
+
+1. Реле Waveshare: подключить 5V, GND, CH1–CH6 к D8, D10–D13; снять перемычку Relay_JMP; проверить тестом CH1 (щёлкает ли).
+2. Питание 5V и GND: развести через белую макетку (красная/синяя шины) на DHT22, MH-Z19B, Nextion, реле.
+3. Вентиляторы: соединить два Molex параллельно; через CH1 от 12V (или временно 5V); общая земля с Arduino.
+4. 220V: фаза через C25 → C10/C6 → COM реле; NO → нагрузка; ноль напрямую; PE на корпус.
+5. Nextion: создать проект NX3224K024, 5 страниц, vscope=global, шрифт с кириллицей (Font Generator → Cyrillic), прописать printh/page у кнопок, залить .tft через SD (FAT32) или CH340G.
+6. Arduino: установить библиотеки, залить код, открыть монитор порта (9600) и проверить строки T=..., CO2=..., Вода=....
+7. Тест режимов: Page0 → РУЧНОЙ/АВТО; Page1 → лампы; Page2 → вентилятор; Page3 → насос и день/ночь; Page4 → пороги и время, затем «СОХРАНИТЬ».
+
+---
+
+11. Безопасность
+
+· 220V — только через реле; PE не коммутируется; работы при снятом питании.
+· Автоматы C25/C10/C6 обязательны.
+· Насос — программная защита от сухого хода.
+· Вентиляторы/лампы/насос — не подключать напрямую к пинам Arduino.
+· Общая земля Arduino + блока 12V + блока 5V (если используется) — обязательна.
+
+---
+
+Это финальное состояние проекта: таблицы, логика, схема и полный код со всеми доработками (включая регулировку времени и русские надписи).
